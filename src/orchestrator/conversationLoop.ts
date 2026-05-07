@@ -18,6 +18,10 @@ import type { SkillsRegistry } from './skillsRegistry.js';
 
 export type GeneratorLike = Generator;
 
+export interface InboundObserver {
+  onInbound(event: InboundEvent): Promise<unknown> | unknown;
+}
+
 export interface ConversationLoopDeps {
   palace: PalaceClient;
   classifier: IntentClassifier;
@@ -26,6 +30,7 @@ export interface ConversationLoopDeps {
   generators: { sonnet: Generator; haiku: Generator; opus: Generator };
   logger: Logger;
   config: Config;
+  proactive?: InboundObserver;
 }
 
 interface UserBudget {
@@ -69,6 +74,12 @@ export class ConversationLoop {
       traceId: event.traceId,
       externalId: event.externalId,
     });
+
+    if (this.deps.proactive) {
+      void Promise.resolve(this.deps.proactive.onInbound(event)).catch(
+        (err: unknown) => log.warn({ err }, 'proactive.onInbound failed'),
+      );
+    }
 
     const [intentResult, contextResult] = await Promise.all([
       this.deps.classifier.classify(userText),

@@ -1,8 +1,10 @@
 import { newApprovalToken, newProposalId } from '../shared/tracing.js';
 import { ApprovalTokenInvalid } from '../shared/errors.js';
 import type {
+  ActiveUserRef,
   AssembleContextInput,
   AssembleContextOutput,
+  BriefingStateRecord,
   ChatEventInput,
   ChatEventRecord,
   ConsumeTokenInput,
@@ -11,6 +13,8 @@ import type {
   PalaceClient,
   ProposeInput,
   ProposeOutput,
+  RecordBriefingStateInput,
+  UserPreferencesRecord,
 } from './client.js';
 
 interface PendingProposal extends ProposeInput {
@@ -24,6 +28,9 @@ export class MockPalaceClient implements PalaceClient {
   readonly chatEvents: ChatEventRecord[] = [];
   readonly proposals: PendingProposal[] = [];
   readonly ingested: IngestExchangeInput[] = [];
+  readonly activeUsers: ActiveUserRef[] = [];
+  readonly userPrefs = new Map<string, UserPreferencesRecord>();
+  readonly briefingStates = new Map<string, BriefingStateRecord>();
 
   contextResponse: AssembleContextOutput = {
     text: '[MOCK CONTEXT]',
@@ -78,5 +85,26 @@ export class MockPalaceClient implements PalaceClient {
 
   async health() {
     return { ok: true, detail: 'mock' };
+  }
+
+  async listActiveUsers(_input: { tenantId: string }): Promise<ActiveUserRef[]> {
+    return [...this.activeUsers];
+  }
+
+  async getUserPreferences(input: { userId: string; tenantId: string }): Promise<UserPreferencesRecord | null> {
+    return this.userPrefs.get(input.userId) ?? null;
+  }
+
+  async getBriefingState(input: { userId: string }): Promise<BriefingStateRecord> {
+    return this.briefingStates.get(input.userId) ?? { userId: input.userId };
+  }
+
+  async recordBriefingState(input: RecordBriefingStateInput): Promise<void> {
+    const existing = this.briefingStates.get(input.userId) ?? { userId: input.userId };
+    this.briefingStates.set(input.userId, {
+      userId: input.userId,
+      morningBriefSentOn: input.morningBriefSentOn ?? existing.morningBriefSentOn,
+      eodRollupSentOn: input.eodRollupSentOn ?? existing.eodRollupSentOn,
+    });
   }
 }

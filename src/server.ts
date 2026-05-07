@@ -11,6 +11,8 @@ import { buildGenerators } from './orchestrator/generators/anthropic.js';
 import { IntentClassifier } from './orchestrator/intentClassifier.js';
 import { NeopRouter } from './orchestrator/neopRouter.js';
 import { SkillsRegistry } from './orchestrator/skillsRegistry.js';
+import { ProactiveEngine } from './proactive/engine.js';
+import { Heartbeat } from './proactive/heartbeat.js';
 import { loadConfig } from './shared/config.js';
 import { createLogger } from './shared/logging.js';
 
@@ -41,6 +43,13 @@ async function main(): Promise<void> {
   const classifier = new IntentClassifier(generators.haiku);
   const router = new NeopRouter();
 
+  const proactiveEngine = new ProactiveEngine({
+    palace,
+    generators: { sonnet: generators.sonnet, haiku: generators.haiku },
+    logger,
+    tenantId: config.tenantId,
+  });
+
   const loop = new ConversationLoop({
     palace,
     classifier,
@@ -49,7 +58,11 @@ async function main(): Promise<void> {
     generators,
     logger,
     config,
+    proactive: proactiveEngine,
   });
+
+  const heartbeat = new Heartbeat(proactiveEngine, 60_000, logger);
+  if (process.env.HEARTBEAT_DISABLED !== '1') heartbeat.start();
 
   const app = new Hono();
   app.get('/health', async (c) => {
@@ -58,12 +71,16 @@ async function main(): Promise<void> {
       ok: true,
       palace: palaceHealth,
       skills: skills.all().length,
+      heartbeat: heartbeat.isRunning(),
     });
   });
   app.route('/', webRoutes({ loop, logger }));
 
   serve({ fetch: app.fetch, port: config.port });
-  logger.info({ port: config.port, env: config.nodeEnv }, 'neural-chat listening');
+  logger.info(
+    { port: config.port, env: config.nodeEnv, heartbeat: heartbeat.isRunning() },
+    'neural-chat listening',
+  );
 }
 
 main().catch((err: unknown) => {

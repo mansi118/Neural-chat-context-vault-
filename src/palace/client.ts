@@ -78,6 +78,39 @@ export interface ConsumeTokenOutput {
   action: ProposedAction;
 }
 
+// ─── Phase 2: proactivity reads ──────────────────────────────
+
+export interface ActiveUserRef {
+  userId: string;
+  tenantId: string;
+}
+
+export interface UserPreferencesRecord {
+  userId: string;
+  tenantId: string;
+  proactivityTiers: Record<string, 'auto' | 'confirm' | 'silent_only'>;
+  morningBriefTime: string;          // 'HH:MM' (UTC)
+  eodRollupTime: string;
+  vipContacts: string[];
+  routines: unknown[];
+  alwaysAllowRules: unknown[];
+  preferredBriefChannel?: 'web' | 'whatsapp' | 'email' | 'matrix';
+  timezoneOffsetMin?: number;        // minutes from UTC; defaults to 0
+}
+
+export interface BriefingStateRecord {
+  userId: string;
+  morningBriefSentOn?: string;       // 'YYYY-MM-DD' user-local
+  eodRollupSentOn?: string;
+}
+
+export interface RecordBriefingStateInput {
+  userId: string;
+  tenantId: string;
+  morningBriefSentOn?: string;
+  eodRollupSentOn?: string;
+}
+
 export interface PalaceClient {
   writeChatEvent(input: ChatEventInput): Promise<ChatEventRecord>;
   assembleUserContext(input: AssembleContextInput): Promise<AssembleContextOutput>;
@@ -85,4 +118,10 @@ export interface PalaceClient {
   consumeApprovalToken(input: ConsumeTokenInput): Promise<ConsumeTokenOutput>;
   ingestExchange(input: IngestExchangeInput): Promise<void>;
   health(): Promise<{ ok: boolean; detail?: string }>;
+
+  // Phase 2 proactivity reads
+  listActiveUsers(input: { tenantId: string }): Promise<ActiveUserRef[]>;
+  getUserPreferences(input: { userId: string; tenantId: string }): Promise<UserPreferencesRecord | null>;
+  getBriefingState(input: { userId: string }): Promise<BriefingStateRecord>;
+  recordBriefingState(input: RecordBriefingStateInput): Promise<void>;
 }

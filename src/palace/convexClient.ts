@@ -1,8 +1,10 @@
 import { ConvexHttpClient } from 'convex/browser';
 import { PalaceUnavailable } from '../shared/errors.js';
 import type {
+  ActiveUserRef,
   AssembleContextInput,
   AssembleContextOutput,
+  BriefingStateRecord,
   ChatEventInput,
   ChatEventRecord,
   ConsumeTokenInput,
@@ -11,6 +13,8 @@ import type {
   PalaceClient,
   ProposeInput,
   ProposeOutput,
+  RecordBriefingStateInput,
+  UserPreferencesRecord,
 } from './client.js';
 
 export interface ConvexPalaceConfig {
@@ -22,12 +26,17 @@ export interface ConvexPalaceConfig {
 // implementation plan (docs/phase-0-prereqs/) lands these. Until deployed, this
 // client throws PalaceUnavailable on every call.
 const FN = {
-  writeChatEvent: 'chat:writeEvent',
+  writeChatEvent: 'chat/mutations:writeEvent',
   assembleUserContext: 'serving/assembleUserContext:assembleUserContext',
-  propose: 'actions/propose:propose',
-  consume: 'actions/consumeToken:consume',
+  propose: 'proposals/propose:propose',
+  consume: 'proposals/consumeToken:consume',
   ingestExchange: 'ingestion/ingest:ingestExchange',
-  health: 'palace:health',
+  health: 'palace/health:health',
+  // Phase 2 — see docs/phase-0-prereqs/03-phase-2-prereqs.md
+  listActiveUsers: 'userPreferences/queries:listActiveUsers',
+  getUserPreferences: 'userPreferences/queries:get',
+  getBriefingState: 'userPreferences/briefingState:get',
+  recordBriefingState: 'userPreferences/briefingState:record',
 } as const;
 
 export class ConvexPalaceClient implements PalaceClient {
@@ -56,6 +65,22 @@ export class ConvexPalaceClient implements PalaceClient {
 
   async ingestExchange(input: IngestExchangeInput): Promise<void> {
     await this.call(FN.ingestExchange, 'action', input);
+  }
+
+  async listActiveUsers(input: { tenantId: string }): Promise<ActiveUserRef[]> {
+    return this.call(FN.listActiveUsers, 'query', input);
+  }
+
+  async getUserPreferences(input: { userId: string; tenantId: string }): Promise<UserPreferencesRecord | null> {
+    return this.call(FN.getUserPreferences, 'query', input);
+  }
+
+  async getBriefingState(input: { userId: string }): Promise<BriefingStateRecord> {
+    return this.call(FN.getBriefingState, 'query', input);
+  }
+
+  async recordBriefingState(input: RecordBriefingStateInput): Promise<void> {
+    await this.call(FN.recordBriefingState, 'mutation', input);
   }
 
   async health() {
